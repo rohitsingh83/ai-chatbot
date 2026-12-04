@@ -8,7 +8,7 @@ let store = null;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-/** Connect to MongoDB when MONGODB_URI is set, otherwise use the local demo store. */
+/** MongoDB when MONGODB_URI is set, else PostgreSQL when DATABASE_URL is set, else the local file store. */
 export async function initStore() {
   if (store) return store;
   if (env.mongoUri) {
@@ -22,13 +22,23 @@ export async function initStore() {
       if (env.isTest) throw err;
       logger.error(`Could not connect to MongoDB (${err.message}). Falling back to the local file store.`);
     }
+  } else if (env.databaseUrl) {
+    try {
+      const { createPgStore } = await import('./pgStore.js');
+      store = await createPgStore(env.databaseUrl);
+      logger.info('Connected to PostgreSQL');
+      return store;
+    } catch (err) {
+      if (env.isTest) throw err;
+      logger.error(`Could not connect to PostgreSQL (${err.message}). Falling back to the local file store.`);
+    }
   }
   store = createMemoryStore({
     file: env.isTest ? null : process.env.DATA_FILE ||
       // Serverless hosts (Vercel) only allow writes under /tmp.
       (process.env.VERCEL ? '/tmp/nova-db.json' : path.join(here, '../../data/dev-db.json')),
   });
-  if (!env.mongoUri) logger.warn('MONGODB_URI not set: using the local file store (fine for demos, not for production)');
+  if (!env.mongoUri && !env.databaseUrl) logger.warn('No database configured: using the local file store (fine for demos, not for production)');
   return store;
 }
 

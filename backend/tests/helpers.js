@@ -8,6 +8,12 @@ const { createApp } = await import('../src/expressApp.js');
 
 // Runs against the in-memory store by default, or a real MongoDB when TEST_MONGODB_URI is set (CI does both).
 async function makeStore() {
+  if (process.env.TEST_DATABASE_URL) {
+    const { createPgStore } = await import('../src/store/pgStore.js');
+    const s = await createPgStore(process.env.TEST_DATABASE_URL, { schema: 'nova_test' });
+    await s._reset();
+    return s;
+  }
   if (!process.env.TEST_MONGODB_URI) return createMemoryStore();
   const { createMongoStore } = await import('../src/store/mongoStore.js');
   const mongoose = (await import('mongoose')).default;

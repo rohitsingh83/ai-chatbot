@@ -10,6 +10,8 @@ export const env = {
   isTest: process.env.NODE_ENV === 'test',
   port: Number(process.env.PORT) || 4000,
   mongoUri: process.env.MONGODB_URI || '',
+  // PostgreSQL (e.g. a free Supabase database). Used when MONGODB_URI is not set.
+  databaseUrl: process.env.DATABASE_URL || '',
   jwtSecret: process.env.JWT_SECRET || (isProd ? '' : 'dev-only-insecure-secret-change-me'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientOrigins: list(process.env.CLIENT_ORIGIN || 'http://localhost:3000'),

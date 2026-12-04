@@ -4,7 +4,7 @@
 
 **A full-stack, real-time AI chatbot.** Answers stream in word by word over WebSockets, every conversation is saved, and each user can make the assistant their own.
 
-Next.js · Tailwind CSS · Node.js · Express · Socket.io · MongoDB · JWT · Claude / OpenAI
+Next.js · Tailwind CSS · Node.js · Express · Socket.io · MongoDB / Supabase (Postgres) · JWT · Claude / OpenAI
 
 **Live demo: [nova-chatbot-two.vercel.app](https://nova-chatbot-two.vercel.app)** · demo login `demo@nova.dev` / `Password123`
 
@@ -40,7 +40,7 @@ Next.js · Tailwind CSS · Node.js · Express · Socket.io · MongoDB · JWT · 
 | 🧠 | **AI-powered responses** | Pluggable providers: **Vercel AI Gateway** (Claude, GPT, Gemini and more; on Vercel it needs no API key), **Anthropic Claude**, **OpenAI** (or any OpenAI-compatible API such as Groq, OpenRouter or Ollama), and an offline **demo model** so the whole app works with no API key. The live demo uses AI Gateway's free models (and switches to Claude Haiku 5.5 automatically once AI Gateway credits are added). |
 | 🛠️ | **Agent tools** | Nova can do things, not just talk: **search** (free public sources, or full web search with an optional Tavily/Brave key) with sources, **read any web page** or link you share, **weather** forecasts, exact **maths**, the current **date and time** in any time zone, and **Wikipedia** lookups. All free, no API keys. Each step shows live in the chat ("Searching the web for …") and is saved with the reply. |
 | 📎 | **File attachments** | Attach, drag-and-drop or paste up to 5 files per message: **PDFs**, text, Markdown, CSV, JSON and code. Nova reads them and answers questions about them; the files stay on the message in your history. |
-| 🗂️ | **Chat history** | Conversations and messages stored in MongoDB with indexes. Sidebar grouped by Today / Yesterday / Previous 7 days, full-text search across titles *and* message content, rename, pin, delete, export to Markdown. Titles are generated from the first message. |
+| 🗂️ | **Chat history** | Conversations and messages stored in MongoDB or Supabase Postgres (the live demo uses a free Supabase database), with indexes. Sidebar grouped by Today / Yesterday / Previous 7 days, full-text search across titles *and* message content, rename, pin, delete, export to Markdown. Titles are generated from the first message. |
 | 🎨 | **Personalisation** | Rename the assistant, light / dark / system theme, five accent colours, default chat mode, reply language, response length, and "send on Enter". Changes apply instantly. |
 | 🧩 | **Custom AI tuning** | Personal **custom instructions** ("I'm a CS student, explain with Java examples") that are added to every conversation's system prompt. |
 | 🌐 | **Multilingual** | Answer in any language, and **translate any reply** into 11 languages (English, Hindi, Spanish, French, German, Japanese, Chinese, Arabic, Portuguese, Bengali, Tamil) with one click. Translations are cached. |
@@ -72,7 +72,7 @@ Next.js · Tailwind CSS · Node.js · Express · Socket.io · MongoDB · JWT · 
 | **react-markdown + highlight.js** | Rich message rendering |
 | **Node.js + Express 5** | REST API |
 | **Socket.io** | Real-time streaming and multi-tab sync |
-| **MongoDB + Mongoose** | Users, conversations and messages |
+| **MongoDB + Mongoose** or **Supabase (PostgreSQL)** | Users, conversations and messages (both supported, same interface) |
 | **JWT + bcrypt** | Authentication |
 | **zod, Helmet, express-rate-limit** | Validation and security |
 | **Claude / OpenAI APIs** | AI responses (streamed via Server-Sent Events) |
@@ -97,7 +97,7 @@ ai-chatbot/
 │   │   ├── middleware/       JWT auth, zod validation, rate limiting, errors
 │   │   ├── services/         aiService (prompting, caching, retries) + providers/, chatService
 │   │   ├── sockets/          real-time chat events and presence
-│   │   ├── store/            MongoDB store + zero-config local store (same interface)
+│   │   ├── store/            MongoDB store, Postgres store and a zero-config local store (same interface)
 │   │   ├── config/           environment
 │   │   └── scripts/          demo data seeding
 │   └── tests/                API, AI service and Socket.io tests (node:test + supertest)
@@ -159,7 +159,8 @@ The first account created becomes an admin. To make more admins, list their emai
 | --- | --- | --- |
 | `PORT` | `4000` | API port |
 | `CLIENT_ORIGIN` | `http://localhost:3000` | Allowed frontend origin(s), comma-separated |
-| `MONGODB_URI` | *(empty)* | MongoDB connection string. Empty = local file store |
+| `MONGODB_URI` | *(empty)* | MongoDB connection string |
+| `DATABASE_URL` / `PG_SCHEMA` | *(empty)* / `nova` | PostgreSQL connection string (e.g. Supabase's connection pooler), used when `MONGODB_URI` is empty. Tables are created automatically in `PG_SCHEMA`. With neither set, a local file store is used |
 | `MONGODB_DB` | *(from URI)* | Database name, useful when a cluster is shared with other apps |
 | `JWT_SECRET` | dev value | **Required in production** |
 | `JWT_EXPIRES_IN` | `7d` | Session length |
@@ -196,7 +197,7 @@ cd frontend && npm run test:e2e   # 14 Playwright browser tests on desktop and a
 ```
 
 - **Postman:** import [`docs/nova.postman_collection.json`](docs/nova.postman_collection.json) (21 requests with tests that save the token and ids automatically). Run it from the command line with `npx newman run docs/nova.postman_collection.json`.
-- **Real MongoDB:** set `TEST_MONGODB_URI` and the backend suite runs against MongoDB instead of the file store.
+- **Real databases:** set `TEST_MONGODB_URI` or `TEST_DATABASE_URL` and the backend suite runs against MongoDB or PostgreSQL instead of the file store.
 - **CI:** [GitHub Actions](.github/workflows/ci.yml) runs the backend suite against both the file store and a real MongoDB service, lints and builds the frontend, and runs the Playwright tests on every push.
 
 ## Docker
@@ -209,11 +210,11 @@ Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in your shell first to use a real mo
 
 ## Deployment
 
-The live demo runs entirely on **Vercel**: the frontend (`frontend/`, Next.js) and the API (`backend/`, Express + Socket.io on Vercel Functions with Fluid compute, entrypoint [`src/index.js`](backend/src/index.js)). Without `MONGODB_URI` the API uses a temporary demo store that resets from time to time; add a MongoDB Atlas connection string to keep data permanently.
+The live demo runs entirely on **Vercel**: the frontend (`frontend/`, Next.js) and the API (`backend/`, Express + Socket.io on Vercel Functions with Fluid compute, entrypoint [`src/index.js`](backend/src/index.js)). Chats are saved in a free **Supabase** PostgreSQL database (`DATABASE_URL`, through Supabase's connection pooler). Setting `MONGODB_URI` instead switches the same app to MongoDB Atlas.
 
 | Part | Where | How |
 | --- | --- | --- |
-| Database | **MongoDB Atlas** | Create a free cluster, allow access from your backend host, copy the connection string. |
+| Database | **Supabase** (live) or **MongoDB Atlas** | Supabase: create a free project and use the transaction pooler connection string as `DATABASE_URL`. Atlas: create a free cluster, allow access from your backend host, and set `MONGODB_URI`. |
 | Backend | **Render** (or Railway / AWS) | Use the included [`render.yaml`](render.yaml) blueprint, or create a Node web service with root `backend`, build `npm ci`, start `npm start`. Set `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN` (your Vercel URL) and an AI key. WebSockets work out of the box. |
 | Backend (alternative) | **Vercel** | Import the repo again with root directory `backend` (framework Express). Set `JWT_SECRET`, `CLIENT_ORIGIN`, `MONGODB_URI` and an AI key. |
 | Frontend | **Vercel** | Import the repo, set the root directory to `frontend`, and set `NEXT_PUBLIC_API_URL` to the backend URL. |

@@ -11,11 +11,18 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        store: [memory, mongodb]
+        store: [memory, mongodb, postgres]
     services:
       mongo:
         image: mongo:7
         ports: ["27017:27017"]
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -30,6 +37,7 @@ jobs:
       - run: npm test
         env:
           TEST_MONGODB_URI: ${{ matrix.store == 'mongodb' && 'mongodb://localhost:27017/nova-test' || '' }}
+          TEST_DATABASE_URL: ${{ matrix.store == 'postgres' && 'postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable' || '' }}
 
   frontend:
     name: Frontend lint and build
