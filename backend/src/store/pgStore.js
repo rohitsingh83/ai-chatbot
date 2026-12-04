@@ -87,8 +87,15 @@ function setClause(patch, cols, start = 1) {
 
 export function schemaSql(schema) {
   const s = `"${schema}"`;
+  const lit = schema.replace(/'/g, "''");
+  // CREATE SCHEMA IF NOT EXISTS still needs CREATE on the database, which a
+  // least-privilege role that already owns the schema does not have.
   return `
-    create schema if not exists ${s};
+    do $$ begin
+      if not exists (select 1 from pg_namespace where nspname = '${lit}') then
+        execute 'create schema ${s.replace(/'/g, "''")}';
+      end if;
+    end $$;
     create table if not exists ${s}.users (
       id text primary key,
       name text not null,
